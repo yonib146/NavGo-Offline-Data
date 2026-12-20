@@ -1,0 +1,72 @@
+name: Build NavGo transit data pack
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build_transit_db.py"
+      - ".github/workflows/build-transit-db.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: navgo-transit-data-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download official production GTFS feeds
+        run: |
+          mkdir -p source source-assets
+          curl -fL --retry 4 --retry-delay 3 "https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip" -o source/israel-public-transportation.zip
+          curl -fL --retry 4 --retry-delay 3 "https://gtfs.mot.gov.il/gtfsfiles/TripIdToDate.zip" -o source/TripIdToDate.zip
+      - name: Retrieve map and BRouter segments from baseline release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download v1.0.0 --repo "${{ github.repository }}" --pattern "navgo-offline-data.zip" --dir source-assets
+          gh release download v1.0.0 --repo "${{ github.repository }}" --pattern "*.rd5" --dir source-assets
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("source-assets/navgo-offline-data.zip") as z:
+              matches=[n for n in z.namelist() if n.rsplit("/",1)[-1]=="israel-map.mbtiles"]
+              if not matches: raise SystemExit("Baseline archive has no israel-map.mbtiles")
+              with z.open(matches[0]) as src, open("israel-map.mbtiles","wb") as dst:
+                  while True:
+                      b=src.read(1024*1024)
+                      if not b: break
+                      dst.write(b)
+          PY
+      - name: Build and validate SQLite database
+        run: python scripts/build_transit_db.py
+      - name: Create both app package and transit-only archive
+        run: |
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("navgo-transit-db.zip","w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.write("offline_transit_db.db","offline_transit_db.db")
+          with zipfile.ZipFile("navgo-offline-data.zip","w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.write("israel-map.mbtiles","israel-map.mbtiles")
+              z.write("offline_transit_db.db","offline_transit_db.db")
+          PY
+          test -s navgo-transit-db.zip
+          test -s navgo-offline-data.zip
+          sha256sum navgo-transit-db.zip navgo-offline-data.zip
+      - name: Publish release with all required assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v1.0.1 navgo-offline-data.zip navgo-transit-db.zip source-assets/*.rd5 \
+            --repo "${{ github.repository }}" \
+            --title "Nav&Go Offline Data v1.0.1" \
+            --notes "Rebuilt from the official Ministry of Transport production GTFS and TripIdToDate feeds. Includes the app data pack, a transit-only database archive, and the four BRouter RD5 assets."
