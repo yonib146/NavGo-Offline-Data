@@ -2,46 +2,45 @@
 
 This repository publishes the offline map, transit database, and BRouter RD5 segments used by the Nav&Go Android app.
 
-## Required release assets
+## Current release
 
-The latest GitHub Release must contain six assets:
+**v1.0.1 is published and complete.** The release contains all six required assets:
+- navgo-offline-data.zip
+- navgo-transit-db.zip
+- E30_N25.rd5
+- E30_N30.rd5
+- E35_N25.rd5
+- E35_N30.rd5
 
-| Asset | Purpose |
-|---|---|
-| `navgo-offline-data.zip` | Offline map archive; root entry `israel-map.mbtiles` |
-| `navgo-transit-db.zip` | Current GTFS-derived database; root entry `offline_transit_db.db` |
-| `E30_N25.rd5` | BRouter road segment |
-| `E30_N30.rd5` | BRouter road segment |
-| `E35_N25.rd5` | BRouter road segment |
-| `E35_N30.rd5` | BRouter road segment |
+Release: https://github.com/yonib146/NavGo-Offline-Data/releases/tag/v1.0.1
 
-BRouter segment filenames identify the south-west corner of each 5° tile. Adjacent tiles may be needed when a route crosses a tile boundary.
+The automated workflow successfully downloaded the official Ministry of Transport production GTFS and TripIdToDate feeds, built and validated the SQLite database, created both ZIP archives, and published the release:
+https://github.com/yonib146/NavGo-Offline-Data/actions/runs/50664363417
 
 ## Android integration
 
 The companion Android project:
 - Downloads the map and transit-only ZIP assets during first-run setup.
-- Validates ZIP contents, SQLite structure, and SHA-256 digests when available.
+- Validates sizes, SHA-256 digests, ZIP contents, SQLite integrity and required non-empty tables.
 - Installs map and timetable files outside the APK.
-- Downloads all four RD5 assets and requires their published SHA-256 digests to match.
-- Includes the BRouter routing core and installs its profiles plus `lookups.dat` into app-private storage.
+- Offers a separate Settings action to download all four RD5 assets with SHA-256 verification.
+- Embeds BRouter 1.7.10, installs routing profiles and lookups.dat into app-private storage.
 - Uses GTFS trip shapes to draw public-transport ride geometry on MapLibre.
-- Plans public-transport itineraries from static timetables, with up to two transfers in the current search implementation.
+- Plans static-timetable public-transport itineraries with up to two transfers and nearby-stop walking connectors. When RD5 data and the pedestrian profile are available, BRouter calculates walking path geometry between transfer stops.
 
 RD5 files are routing data, not visual map tiles. BRouter profiles are separate from RD5 segments.
 
 ## Data build
 
-The automated workflow downloads the official Ministry of Transport production GTFS feed and TripIdToDate feed, builds the SQLite database, validates it, creates both ZIP assets, and publishes a release. The current builder reads `calendar_dates.txt` and applies added/removed service exceptions to the generated service calendar.
-
-The build is not considered complete until the release contains both ZIP assets and all four RD5 files.
+The automated workflow downloads official production GTFS and TripIdToDate feeds, builds the SQLite database, validates it, creates both ZIP assets, and publishes a release. The builder processes GTFS calendar and calendar_dates service rules when present.
 
 ## Known app limitations
 
 - Public-transport timetables are static; real-time delays and vehicle positions are not included.
-- Transfers between different stop IDs and full pedestrian pathfinding between stops still need additional work and validation.
+- Walking connectors are currently based on nearby stop coordinates (up to 250 m straight-line distance); the pedestrian route geometry is computed by BRouter when the relevant RD5 data is installed. Real-world route and accessibility validation is still required.
 - Rav-Kav NFC currently selects the Calypso application only; balance, contracts, and trip history are not decoded.
-- A full Android Gradle build and real-device route/NFC tests are required before a stable release.
+- A successful CI build does not replace real-device tests of GPS, map rendering, NFC, phone dialer behavior, and route quality.
+- A signed release build and distribution checks remain separate from the debug APK.
 
 ## Attribution
 
