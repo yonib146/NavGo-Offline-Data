@@ -1,44 +1,52 @@
-# Single compressed Nav&Go data pack (current app format)
+# Nav&Go offline data pack specification
 
-This is the current format used by the Android source in the companion project.
+The Android app downloads the map, transit database, and BRouter road segments separately from the APK.
 
-## Required release asset
+## Required assets in the latest GitHub Release
 
-Upload one binary asset to the latest release:
+The latest published release must contain **six assets**:
 
-- Name: `navgo-offline-data.zip`
-- ZIP root entry: `israel-map.mbtiles`
-- ZIP root entry: `offline_transit_db.db`
+1. `navgo-offline-data.zip`
+   - ZIP root entry: `israel-map.mbtiles`
+   - A legacy `offline_transit_db.db` entry may exist in this archive; the app ignores it.
+2. `navgo-transit-db.zip`
+   - ZIP root entry: `offline_transit_db.db`
+3. `E30_N25.rd5`
+4. `E30_N30.rd5`
+5. `E35_N25.rd5`
+6. `E35_N30.rd5`
 
-The Android app downloads this archive from the GitHub Releases API, shows percentage progress, checks the release-provided SHA-256 digest when present, extracts only the two expected root entries, validates both SQLite databases, and installs them in app-private storage. Neither dataset is packaged in the APK.
+The two ZIP assets are downloaded and validated by the Android installer. The four RD5 assets are downloaded by the BRouter road-data installer. All RD5 assets must publish a GitHub `sha256:` digest; the app refuses to install an RD5 segment without it.
 
-## The latest release must retain the four RD5 files too
+## Android installation behavior
 
-- `E30_N25.rd5`
-- `E30_N30.rd5`
-- `E35_N25.rd5`
-- `E35_N30.rd5`
+On first launch, Nav&Go:
+- Downloads the map and current transit-only database.
+- Checks asset sizes and SHA-256 digests when provided.
+- Extracts only the expected root entries.
+- Runs SQLite quick checks and verifies required tables and non-empty core transit tables.
+- Installs the map and transit database with rollback backups.
+- Downloads and verifies all four RD5 segments.
+- Installs BRouter routing profiles and `lookups.dat` in app-private storage.
 
-Therefore the latest release must contain five assets total: one ZIP plus four RD5 files.
-
-## Current release status
-
-The currently published `v1.0.0` release has the four RD5 assets, but not `navgo-offline-data.zip`. A new release must be published with the ZIP and all four RD5 files. The app's fixed metadata endpoint is:
-
-`https://api.github.com/repos/yonib146/NavGo-Offline-Data/releases/latest`
-
-A stable browser download address for the archive, after publication, is:
-
-`https://github.com/yonib146/NavGo-Offline-Data/releases/latest/download/navgo-offline-data.zip`
-
-## Size / performance
-
-The current source pack is approximately 256 MiB. The app downloads one file and installs it locally. A three-minute target requires roughly 12 Mbps sustained throughput, before overhead; no app can guarantee that on every network.
-
-## Install locations
-
+Install locations:
 - Map: `files/navgo-israel.mbtiles`
 - Transit DB: private database file `offline_transit_db.db`
 - RD5: `files/brouter/segments4/`
+- BRouter profiles: `files/brouter/profiles2/`
 
-Preserve OpenStreetMap/MapTiler map attribution and applicable ODbL terms. Preserve the source Ministry of Transport attribution and timetable data date.
+Keep approximately 1.2 GiB free for a safe first installation, including temporary files. Actual download size depends on the release assets and compression.
+
+## Release status
+
+The existing `v1.0.0` release contains `navgo-offline-data.zip` and the four RD5 files, but it does not contain `navgo-transit-db.zip`. The automated `v1.0.1` build is responsible for publishing both ZIP files together with the four RD5 assets.
+
+The Android metadata endpoint is:
+`https://api.github.com/repos/yonib146/NavGo-Offline-Data/releases/latest`
+
+Stable download pattern:
+`https://github.com/yonib146/NavGo-Offline-Data/releases/latest/download/navgo-transit-db.zip`
+
+## Attribution and licensing
+
+Preserve OpenStreetMap/MapTiler map attribution and applicable ODbL terms. Preserve Ministry of Transport attribution and the timetable data date. RD5 segments are derived from OpenStreetMap data; retain applicable attribution and ODbL notices.
