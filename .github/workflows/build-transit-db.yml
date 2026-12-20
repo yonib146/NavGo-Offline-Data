@@ -20,16 +20,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: main
+      - name: Download database builder from GitHub API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p scripts source source-assets
+          gh api "repos/${GITHUB_REPOSITORY}/contents/scripts/build_transit_db.py?ref=main" --jq .content | base64 --decode > scripts/build_transit_db.py
+          test -s scripts/build_transit_db.py
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Download official production GTFS feeds
         run: |
-          mkdir -p source source-assets
           curl -fL --retry 4 --retry-delay 3 "https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip" -o source/israel-public-transportation.zip
           curl -fL --retry 4 --retry-delay 3 "https://gtfs.mot.gov.il/gtfsfiles/TripIdToDate.zip" -o source/TripIdToDate.zip
       - name: Retrieve map and BRouter segments from baseline release
